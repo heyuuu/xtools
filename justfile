@@ -20,9 +20,9 @@ install name:
 install-all:
     go install ./cmd/...
 
-# 运行指定工具并透传附加参数，开发阶段测试用，如 just run go-ast-ui -p 3000
+# 在工具目录下运行指定工具并透传附加参数，开发阶段测试用，如 just run go-ast-ui -dev
 run name *args:
-    go run {{ "./cmd/" + name }} {{ args }}
+    cd {{ "./cmd/" + name }} && go run . {{ args }}
 
 # 运行测试
 test:

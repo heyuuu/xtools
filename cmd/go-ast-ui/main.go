@@ -32,7 +32,7 @@ func main() {
 	flag.Parse()
 
 	// addr
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	addr := fmt.Sprintf("localhost:%d", port)
 	fmt.Printf("Web UI Url:  http://%s/\n\n", addr)
 
 	// frontend fs：以 static/ 为根，开发模式下改为直接读磁盘
