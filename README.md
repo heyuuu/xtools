@@ -57,12 +57,12 @@ static/
    </script>
    ```
 
-2. Go 侧用 `//go:embed static` 嵌入前端：`/` 返回 `index.html`，`/static/` 提供其余文件，并注册公共资源与 JSON API：
+2. Go 侧用 `//go:embed static` 嵌入前端，三行完成注册（`webui.Static` 提供 `/` 的 `index.html` 与 `/static/` 下的其余文件，`webui.JSON` 把 `func(*http.Request) (T, error)` 适配为 JSON 接口）：
 
    ```go
-   mux.Handle("/", staticHandler(frontend))
+   mux.Handle("/", webui.Static(webui.FS(staticFS, dev)))
    mux.Handle(webui.Prefix, webui.Handler())
-   mux.HandleFunc("/api", apiHandler)
+   mux.Handle("POST /api", webui.JSON(api))
    ```
 
 3. 开发时运行 `just run {name} -dev`（会先切换到工具目录），打开 `http://localhost:8082/`（`-p` 可改端口），改前端文件刷新即可。

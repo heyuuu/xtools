@@ -3,16 +3,13 @@ package main
 import (
 	"bytes"
 	"embed"
-	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"log"
 	"net/http"
-	"os"
 
 	"xtools/cmd/go-ast-ui/pretty"
 	"xtools/internal/webui"
@@ -35,71 +32,40 @@ func main() {
 	addr := fmt.Sprintf("localhost:%d", port)
 	fmt.Printf("Web UI Url:  http://%s/\n\n", addr)
 
-	// frontend fs：以 static/ 为根，开发模式下改为直接读磁盘
-	var frontend = os.DirFS("static")
-	if !dev {
-		var err error
-		frontend, err = fs.Sub(staticFS, "static")
-		if err != nil {
-			log.Fatal(err)
-		}
-	} else {
-		fmt.Println("Dev mode: serving frontend from ./static on disk")
-	}
-
 	// start server
 	mux := http.NewServeMux()
-	mux.Handle("/", staticHandler(frontend))
+	mux.Handle("/", webui.Static(webui.FS(staticFS, dev)))
 	mux.Handle(webui.Prefix, webui.Handler())
-	mux.HandleFunc("/api", wrapHandler(apiHandler))
+	mux.Handle("POST /api", webui.JSON(api))
 	err := http.ListenAndServe(addr, mux)
 	if err != nil {
 		log.Fatal(err)
 	}
 }
 
-func wrapHandler(handler func(*http.Request) ([]byte, error)) http.HandlerFunc {
-	return func(writer http.ResponseWriter, request *http.Request) {
-		log.Printf("%s %s\n", request.Method, request.URL.String())
-		content, err := handler(request)
-		if err != nil {
-			writer.WriteHeader(500)
-			_, _ = writer.Write([]byte("Server Error: " + err.Error()))
-		} else {
-			writer.WriteHeader(200)
-			_, _ = writer.Write(content)
-		}
-	}
+// apiResult 是 /api 的响应；解析失败时 Error 非空，Output 为空。
+type apiResult struct {
+	Code   string
+	Input  string
+	Output string
+	Error  string
 }
 
-func apiHandler(request *http.Request) (content []byte, err error) {
-	err = request.ParseForm()
+func api(request *http.Request) (apiResult, error) {
+	err := request.ParseForm()
 	if err != nil {
-		return
+		return apiResult{}, err
 	}
 
 	input := request.FormValue("input")
 	raw := request.FormValue("raw") == "true"
 
 	output, parseErr := parseCode(input, raw)
-	var parseErrStr string
+	result := apiResult{Code: "api", Input: input, Output: output}
 	if parseErr != nil {
-		parseErrStr = parseErr.Error()
+		result.Error = parseErr.Error()
 	}
-
-	content, err = json.Marshal(struct {
-		Code   string
-		Input  string
-		Output string
-		Error  string
-	}{
-		"api",
-		input,
-		output,
-		parseErrStr,
-	})
-
-	return
+	return result, nil
 }
 
 func parseCode(code string, raw bool) (string, error) {
@@ -120,24 +86,4 @@ func parseCode(code string, raw bool) (string, error) {
 	}
 
 	return buf.String(), nil
-}
-
-// staticHandler 服务前端静态文件：根路径返回 index.html，其余按 /static/ 前缀查找。
-func staticHandler(frontend fs.FS) http.HandlerFunc {
-	fileServer := http.StripPrefix("/static/", http.FileServerFS(frontend))
-	index, err := fs.ReadFile(frontend, "index.html")
-	if err != nil {
-		panic("go-ast-ui: " + err.Error())
-	}
-
-	return func(writer http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/" {
-			fileServer.ServeHTTP(writer, request)
-			return
-		}
-
-		writer.Header().Set("Content-Type", "text/html")
-		writer.WriteHeader(200)
-		_, _ = writer.Write(index)
-	}
 }
