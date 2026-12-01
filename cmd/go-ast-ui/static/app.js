@@ -13,10 +13,12 @@ createApp({
     const error = shallowRef("");
     const loading = ref(false);
 
-    // 模式与 URL hash 双向同步：刷新后保持，也方便分享特定模式的链接
+    // 模式与 URL hash 双向同步：刷新后保持，也方便分享特定模式的链接。
+    // replaceState 的 url 传空字符串不会清除 hash，所以显式使用不带 fragment 的地址
     watch(raw, (v) => {
       const next = v ? RAW_HASH : "";
-      if (location.hash !== next) history.replaceState(null, "", next);
+      if (location.hash === next) return;
+      history.replaceState(null, "", v ? RAW_HASH : location.pathname + location.search);
     });
 
     watch(code, (v) => localStorage.setItem(STORAGE_KEY, v));
