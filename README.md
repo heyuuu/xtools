@@ -15,6 +15,7 @@ Go 实验性 CLI 工具仓库，作为各类小工具的快速迭代孵化目录
 - `cmd/{name}`：各个 CLI 工具，每个目录对应一个独立的可执行程序。
 - `internal/`：内部公共代码目录，供仓库内各工具复用。
 - `internal/webui`：Web UI 公共基础设施，见下文。
+- `scripts/`：辅助脚本，如下载 vendored 前端依赖的 `update-webui-vendor.sh`。
 
 ## Web UI 用法与约定
 
@@ -29,7 +30,7 @@ Go 实验性 CLI 工具仓库，作为各类小工具的快速迭代孵化目录
 ### 约定
 
 1. **不引入 npm 工程与构建步骤**：没有 `package.json`、`node_modules` 和打包器，不使用 JSX / TS / SFC 等需要编译的语法；npm 只在更新 vendor 时使用。
-2. **不引用 CDN 或任何外链资源**：第三方库一律用 `just vendor` 下载到 `internal/webui/vendor`（版本与 sha512 固定在 `justfile`），再通过 importmap 引入，保证离线可用。
+2. **不引用 CDN 或任何外链资源**：第三方库一律用 `just vendor` 下载到 `internal/webui/vendor`（版本与 sha512 固定在 `scripts/update-webui-vendor.sh`），再通过 importmap 引入，保证离线可用。
 3. **后端只提供 JSON API 和静态文件**：不在 Go 里拼接 HTML，状态与渲染全部由前端完成。
 4. **样式只用设计系统的组件类和 CSS 变量**：不引入其他 CSS 框架，不写死颜色，统一用 `--background`、`--foreground`、`--border`、`--radius`、`--font-mono` 等变量；页面特有样式写在页面自己的 `<style>` 中。
 5. **交互优先使用浏览器原生能力**：如 `<dialog>`、`<details>`、Popover API，不引入组件库；图标需要时直接内联 SVG。
@@ -66,7 +67,7 @@ static/
 
 3. 开发时运行 `just run {name} -dev`（会先切换到工具目录），打开 `http://localhost:8082/`（`-p` 可改端口），改前端文件刷新即可。
 
-需要新的第三方库时：在 `justfile` 的 `vendor` 配方里追加一行 `fetch`，执行 `just vendor` 并提交产物，再在 `index.html` 的 importmap 中增加映射。
+需要新的第三方库时：在 `scripts/update-webui-vendor.sh` 末尾的依赖清单里追加一行 `fetch`，执行 `just vendor` 并提交产物，再在 `index.html` 的 importmap 中增加映射。
 
 ## 使用方式
 
