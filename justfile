@@ -20,7 +20,7 @@ install name:
 install-all:
     go install ./cmd/...
 
-# 在工具目录下运行指定工具并透传附加参数，开发阶段测试用，如 just run go-ast-ui -dev
+# 在工具目录下运行指定工具并透传附加参数，开发阶段测试用，如 just run go-ast-ui -p 8080
 run name *args:
     cd {{ "./cmd/" + name }} && go run . {{ args }}
 
@@ -41,6 +41,6 @@ lint:
 fix:
     golangci-lint run --fix ./...
 
-# 重新下载并校验全部 vendored 前端依赖到 internal/webui/vendor（版本与 sha512 固定在脚本内）
-vendor:
-    ./scripts/update-webui-vendor.sh
+# 重新下载全部 vendored 前端依赖到 internal/webui/vendor（版本固定在脚本内）
+update-vendor:
+    bash ./scripts/update-webui-vendor.sh
