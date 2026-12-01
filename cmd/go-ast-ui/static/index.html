@@ -1,110 +1,123 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Ast UI</title>
-    <link href="/static/css/bootstrap-4.6.2.min.css" rel="stylesheet">
-</head>
-<body>
-<div class="container-fluid">
-    <form>
-        <div class="row">
-            <div class="col-sm-6">
-                <button class="btn btn-link" id="link-pretty">精简模式</button>
-                <button class="btn btn-link" id="link-raw">原始模式</button>
-                <div class="row">
-                    <div class="col-sm-12">
-                        <div class="form-group">
-                            <textarea class="form-control" id="input" rows="20">package main</textarea>
-                            <div class="card-body">
-                                <pre id="error" style="color: red"></pre>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6">
-                <div class="card" style="height: 100vh">
-                    <pre id="output" style="margin: 0; padding: 1rem 0"></pre>
-                </div>
-            </div>
-        </div>
-    </form>
-</div>
-<script src="/static/js/jquery-3.6.3.js"></script>
-<script>
-    function postJson(url, data, success, onError) {
-        $.ajax({
-            type: "POST",
-            url: url,
-            data: data,
-            success: success,
-            error: onError,
-            dataType: "json"
-        })
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Go AST UI</title>
+    <link rel="stylesheet" href="/webui/assets/ui.css">
+    <script type="importmap">
+    {
+      "imports": {
+        "vue": "/webui/vendor/vue.esm-browser.prod.js"
+      }
     }
+    </script>
+    <style>
+        html, body { height: 100%; }
+        [v-cloak] { display: none; }
 
-    function isRawMode() {
-        return window.location.hash === '#raw'
-    }
-
-    function refresh() {
-        const apiUri = "/api"
-        const $input = $("#input")
-        const $output = $("#output")
-        const $error = $("#error")
-
-        const input = $input.val()
-        const raw = isRawMode()
-
-        postJson(apiUri, {input, raw}, function (data) {
-            console.log({data})
-            if ($input.val() === input && isRawMode() === raw) { // 确认文本内容没变才更新
-                const output = data.Output
-                const error = data.Error
-                if (error === "") {
-                    $output.html(output)
-                }
-                $error.html(error)
-            }
-        }, function () {
-            $error.val("请求失败，确认服务是否可用")
-        })
-    }
-
-    $(function () {
-        console.log("ready")
-
-        const storageKey = "code"
-        const saveCode = localStorage.getItem(storageKey)
-        if (saveCode) {
-            $("#input").val(saveCode)
+        .layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            height: 100%;
+            padding: 1rem;
+            box-sizing: border-box;
         }
 
-        let oldCode = ""
-        setInterval(function () {
-            const newCode = $("#input").val()
-            if (newCode !== oldCode) {
-                console.log({"newCode": newCode})
-                oldCode = newCode
-                refresh()
-                localStorage.setItem(storageKey, newCode)
-            }
-        }, 1000)
+        .panel {
+            display: flex;
+            flex-direction: column;
+            min-height: 0; /* 允许子元素收缩以触发滚动 */
+        }
 
-        $("#link-pretty").click(function () {
-            window.location.hash = ""
-            refresh()
-        })
+        .panel-body {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+        }
 
-        $("#link-raw").click(function () {
-            window.location.hash = "#raw"
-            refresh()
-        })
-    })
-</script>
+        .code-input {
+            flex: 1;
+            resize: none;
+            border: none;
+            box-shadow: none;
+            border-radius: 0 0 var(--radius) var(--radius);
+            font-size: 13px;
+            tab-size: 4;
+        }
+
+        .code-input:focus-visible { box-shadow: none; }
+
+        .output {
+            flex: 1;
+            margin: 0;
+            padding: 0.75rem 1rem;
+            overflow: auto;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.6;
+            white-space: pre;
+            tab-size: 4;
+        }
+
+        .error-box { margin: 0; }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .dot {
+            width: 0.375rem;
+            height: 0.375rem;
+            border-radius: 9999px;
+            background: var(--muted-foreground);
+            transition: background-color 0.15s ease;
+        }
+
+        .dot.loading { background: var(--ring); animation: pulse 0.8s ease-in-out infinite alternate; }
+
+        @keyframes pulse {
+            from { opacity: 0.3; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+<div id="app" v-cloak></div>
+
+<template id="app-template">
+    <main class="layout">
+        <section class="card panel">
+            <header class="card-header">
+                <span class="card-title">Go 源码</span>
+                <div class="header-right">
+                    <span class="dot" :class="{ loading }" title="解析中"></span>
+                    <div class="tabs" role="tablist">
+                        <button class="tab" role="tab" :aria-selected="!raw" @click="raw = false">精简模式</button>
+                        <button class="tab" role="tab" :aria-selected="raw" @click="raw = true">原始模式</button>
+                    </div>
+                </div>
+            </header>
+            <div class="panel-body">
+                <textarea class="textarea code-input" v-model="code" spellcheck="false"
+                          placeholder="在此输入 Go 代码"></textarea>
+            </div>
+            <pre class="alert alert-destructive error-box" v-if="error">{{ error }}</pre>
+        </section>
+
+        <section class="card panel">
+            <header class="card-header">
+                <span class="card-title">{{ raw ? "原始 AST" : "精简 AST" }}</span>
+                <span class="badge badge-outline">{{ raw ? "ast.Fprint" : "pretty.PrettyPrint" }}</span>
+            </header>
+            <pre class="output" v-html="output"></pre>
+        </section>
+    </main>
+</template>
+
+<script type="module" src="/static/app.js"></script>
 </body>
 </html>

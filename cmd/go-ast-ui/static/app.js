@@ -1,0 +1,52 @@
+import { createApp, ref, shallowRef, watch } from "vue";
+import { parseAst } from "./api.js";
+
+const STORAGE_KEY = "code";
+const RAW_HASH = "#raw";
+const DEBOUNCE_MS = 300;
+
+createApp({
+  setup() {
+    const code = ref(localStorage.getItem(STORAGE_KEY) || "package main");
+    const raw = ref(location.hash === RAW_HASH);
+    const output = shallowRef("");
+    const error = shallowRef("");
+    const loading = ref(false);
+
+    // 模式与 URL hash 双向同步：刷新后保持，也方便分享特定模式的链接
+    watch(raw, (v) => {
+      const next = v ? RAW_HASH : "";
+      if (location.hash !== next) history.replaceState(null, "", next);
+    });
+
+    watch(code, (v) => localStorage.setItem(STORAGE_KEY, v));
+
+    let timer = null;
+    watch(
+      [code, raw],
+      ([input, isRaw], _, onCleanup) => {
+        clearTimeout(timer);
+        loading.value = true;
+
+        timer = setTimeout(async () => {
+          try {
+            const data = await parseAst(input, isRaw);
+            if (!data) return; // 已被更新的请求取消
+            output.value = data.Output;
+            error.value = data.Error;
+          } catch (e) {
+            error.value = e.message;
+          } finally {
+            loading.value = false;
+          }
+        }, DEBOUNCE_MS);
+
+        onCleanup(() => clearTimeout(timer));
+      },
+      { immediate: true },
+    );
+
+    return { code, raw, output, error, loading };
+  },
+  template: "#app-template",
+}).mount("#app");

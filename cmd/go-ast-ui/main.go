@@ -9,11 +9,13 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"log"
 	"net/http"
-	"path/filepath"
+	"os"
 
 	"xtools/cmd/go-ast-ui/pretty"
+	"xtools/internal/webui"
 )
 
 var (
@@ -24,18 +26,33 @@ var (
 func main() {
 	// parse args
 	var port int
+	var dev bool
 	flag.IntVar(&port, "p", 8082, "port")
+	flag.BoolVar(&dev, "dev", false, "开发模式：前端文件直接读磁盘，修改后刷新即生效")
 	flag.Parse()
 
 	// addr
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	fmt.Printf("Web UI Url:  http://%s/\n\n", addr)
 
+	// frontend fs：以 static/ 为根，开发模式下改为直接读磁盘
+	var frontend = os.DirFS("static")
+	if !dev {
+		var err error
+		frontend, err = fs.Sub(staticFS, "static")
+		if err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		fmt.Println("Dev mode: serving frontend from ./static on disk")
+	}
+
 	// start server
-	http.HandleFunc("/", staticHandler())
-	http.HandleFunc("/static/", staticHandler())
-	http.HandleFunc("/api", wrapHandler(apiHandler))
-	err := http.ListenAndServe(addr, nil)
+	mux := http.NewServeMux()
+	mux.Handle("/", staticHandler(frontend))
+	mux.Handle(webui.Prefix, webui.Handler())
+	mux.HandleFunc("/api", wrapHandler(apiHandler))
+	err := http.ListenAndServe(addr, mux)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -105,31 +122,22 @@ func parseCode(code string, raw bool) (string, error) {
 	return buf.String(), nil
 }
 
-var defaultContentType = map[string]string{
-	".html": "text/html",
-	".js":   "text/javascript",
-	".css":  "text/css",
-}
+// staticHandler 服务前端静态文件：根路径返回 index.html，其余按 /static/ 前缀查找。
+func staticHandler(frontend fs.FS) http.HandlerFunc {
+	fileServer := http.StripPrefix("/static/", http.FileServerFS(frontend))
+	index, err := fs.ReadFile(frontend, "index.html")
+	if err != nil {
+		panic("go-ast-ui: " + err.Error())
+	}
 
-func staticHandler() http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
-		path := request.RequestURI[1:]
-		if path == "" {
-			path = "static/index.html"
-		}
-
-		content, err := staticFS.ReadFile(path)
-		if err != nil {
-			writer.WriteHeader(404)
-			_, _ = writer.Write([]byte("404 page not found"))
+		if request.URL.Path != "/" {
+			fileServer.ServeHTTP(writer, request)
 			return
 		}
 
-		if contentType, ok := defaultContentType[filepath.Ext(path)]; ok {
-			writer.Header().Set("Content-Type", contentType)
-		}
-
+		writer.Header().Set("Content-Type", "text/html")
 		writer.WriteHeader(200)
-		_, _ = writer.Write(content)
+		_, _ = writer.Write(index)
 	}
 }
