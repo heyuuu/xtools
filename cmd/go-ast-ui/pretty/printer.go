@@ -11,7 +11,6 @@ import (
 	"go/ast"
 	"go/token"
 	"io"
-	"os"
 	"reflect"
 )
 
@@ -67,12 +66,6 @@ func fprint(w io.Writer, fset *token.FileSet, x any, f FieldFilter) (err error) 
 	p.printf("\n")
 
 	return
-}
-
-// Print prints x to standard output, skipping nil fields.
-// Print(fset, x) is the same as Fprint(os.Stdout, fset, x, NotNilFilter).
-func Print(fset *token.FileSet, x any) error {
-	return Fprint(os.Stdout, fset, x, NotNilFilter)
 }
 
 type printer struct {

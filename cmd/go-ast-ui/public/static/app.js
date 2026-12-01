@@ -34,8 +34,14 @@ createApp({
           try {
             const data = await parseAst(input, isRaw);
             if (!data) return; // 已被更新的请求取消
-            output.value = data.Output;
-            error.value = data.Error;
+            if (data.ok) {
+              output.value = data.data.output;
+              error.value = "";
+            } else {
+              // 语法错误等业务失败：HTTP 200 + ok=false，原因在 message
+              output.value = "";
+              error.value = data.message;
+            }
           } catch (e) {
             error.value = e.message;
           } finally {
