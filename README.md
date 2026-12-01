@@ -16,16 +16,57 @@ Go 实验性 CLI 工具仓库，作为各类小工具的快速迭代孵化目录
 - `internal/`：内部公共代码目录，供仓库内各工具复用。
 - `internal/webui`：Web UI 公共基础设施，见下文。
 
-## Web UI 约定
+## Web UI 用法与约定
 
-带 Web UI 的工具采用**零构建**前端方案，不引入 npm 与构建链路，所有依赖离线 vendor 并通过 `embed` 打进二进制，`go install` 后开箱即用：
+带 Web UI 的工具采用**零构建**前端方案：没有 npm 工程和构建步骤，源码即交付物；依赖离线 vendor 并通过 `embed` 打进二进制，`go install` 后开箱即用。
 
-- **框架**：Vue 3 官方浏览器 ESM 构建（`internal/webui/vendor`），通过 `<script type="importmap">` 引入，页面代码使用原生 ESM，无需打包。
-- **样式**：`internal/webui/assets/ui.css`，一份极简的 shadcn 风格设计系统（CSS 变量 + 原生 CSS），自动跟随系统亮/暗色。
-- **结构**：各工具的前端放在 `cmd/{name}/static/`，后端只提供 JSON API，不拼接 HTML。
-- **开发**：工具支持 `-dev` 参数时，前端文件直接读磁盘，修改后刷新浏览器即生效，无需重新编译。
+### 技术栈
 
-新增带 UI 的工具时，在 `mux` 上注册 `webui.Handler()` 到 `webui.Prefix`，并在 `index.html` 中引用 `/webui/` 下的固定路径即可复用整套基础设施。
+- **框架**：Vue 3 官方浏览器 ESM 构建（`internal/webui/vendor`），通过 `<script type="importmap">` 引入，页面代码使用原生 ESM。
+- **样式**：`internal/webui/assets/ui.css`，极简的 shadcn 风格设计系统（CSS 变量 + 原生 CSS），自动跟随系统亮/暗色。
+- **HTTP**：原生 `fetch` + `AbortController`，不引入请求库。
+
+### 约定
+
+1. **不引入 npm 工程与构建步骤**：没有 `package.json`、`node_modules` 和打包器，不使用 JSX / TS / SFC 等需要编译的语法；npm 只在更新 vendor 时使用。
+2. **不引用 CDN 或任何外链资源**：第三方库一律用 `just vendor` 下载到 `internal/webui/vendor`（版本与 sha512 固定在 `justfile`），再通过 importmap 引入，保证离线可用。
+3. **后端只提供 JSON API 和静态文件**：不在 Go 里拼接 HTML，状态与渲染全部由前端完成。
+4. **样式只用设计系统的组件类和 CSS 变量**：不引入其他 CSS 框架，不写死颜色，统一用 `--background`、`--foreground`、`--border`、`--radius`、`--font-mono` 等变量；页面特有样式写在页面自己的 `<style>` 中。
+5. **交互优先使用浏览器原生能力**：如 `<dialog>`、`<details>`、Popover API，不引入组件库；图标需要时直接内联 SVG。
+6. **文件职责固定**：模板写在 `index.html` 的 `<template>` 中而非 JS 字符串；`app.js` 负责状态与渲染；所有后端请求收口在 `api.js`。
+7. **提供 `-dev` 参数**：前端文件直接从工具目录下的 `static/` 读取，修改后刷新浏览器即生效，无需重新编译。
+
+### 新增带 UI 的工具
+
+以 `cmd/go-ast-ui` 为参考实现，前端文件放在 `cmd/{name}/static/`：
+
+```text
+static/
+├── index.html   # 页面结构、<template> 模板、页面样式
+├── app.js       # Vue 应用：状态与渲染
+└── api.js       # 后端请求的唯一出口
+```
+
+1. `index.html` 的 `<head>` 引入设计系统与 importmap，之后即可 `import { createApp } from "vue"`：
+
+   ```html
+   <link rel="stylesheet" href="/webui/assets/ui.css">
+   <script type="importmap">
+   { "imports": { "vue": "/webui/vendor/vue.esm-browser.prod.js" } }
+   </script>
+   ```
+
+2. Go 侧用 `//go:embed static` 嵌入前端：`/` 返回 `index.html`，`/static/` 提供其余文件，并注册公共资源与 JSON API：
+
+   ```go
+   mux.Handle("/", staticHandler(frontend))
+   mux.Handle(webui.Prefix, webui.Handler())
+   mux.HandleFunc("/api", apiHandler)
+   ```
+
+3. 开发时运行 `just run {name} -dev`（会先切换到工具目录），打开 `http://localhost:8082/`（`-p` 可改端口），改前端文件刷新即可。
+
+需要新的第三方库时：在 `justfile` 的 `vendor` 配方里追加一行 `fetch`，执行 `just vendor` 并提交产物，再在 `index.html` 的 importmap 中增加映射。
 
 ## 使用方式
 
