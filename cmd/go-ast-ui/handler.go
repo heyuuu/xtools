@@ -30,7 +30,7 @@ func handleParse(input ParseInput) (*ParseOutput, error) {
 	if input.Raw {
 		err = ast.Fprint(&buf, nil, file, ast.NotNilFilter)
 	} else {
-		err = pretty.Print(&buf, file)
+		err = pretty.Print(&buf, fset, file)
 	}
 	if err != nil {
 		return nil, err

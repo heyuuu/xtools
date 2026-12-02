@@ -58,7 +58,7 @@ public/
    </script>
    ```
 
-2. Go 侧用 `//go:embed public` 嵌入前端并注册路由：`webui.Register` 一次性挂上全部静态路由（`/` 返回 `public/index.html`，`/static/` 提供其余前端文件，`/webui/` 提供公共资源），接口用 `apiHandler` 把 `func(输入) (*输出, error)` 适配为 JSON 接口——参数以 `binding` tag 声明校验规则，校验失败返回 400，成功与业务失败统一返回 `{ok, message, data}` 信封；未匹配的路径由 gin 兜底 404：
+2. Go 侧用 `//go:embed public` 嵌入前端，路由分三类：`/webui/` 服务公共资源；`/api/*` 注册接口（`apiHandler` 把 `func(输入) (*输出, error)` 适配为 JSON 接口，参数以 `binding` tag 声明校验规则，校验失败返回 400，成功与业务失败统一返回 `{ok, message, data}` 信封）；其余未匹配路由的请求在 `public/` 下按同路径查找静态文件（`/` 自动返回 `public/index.html`），找到即返回、找不到 404。因此 `public/` 下可任意新增子目录，只有 `/api` 前缀保留给接口：
 
    ```go
    //go:embed public
@@ -66,7 +66,14 @@ public/
 
    r := gin.New()
    r.Use(gin.Recovery())
-   webui.Register(r, publicFS)
+   r.StaticFS(webui.Prefix, http.FS(webui.FS)) // /webui/* 公共资源
+   r.NoRoute(func(c *gin.Context) {            // 其余路径 → public/ 下同路径文件
+       if p := c.Request.URL.Path; p == "/api" || strings.HasPrefix(p, "/api/") {
+           http.NotFound(c.Writer, c.Request) // /api 保留给接口
+           return
+       }
+       http.FileServer(http.FS(publicFS)).ServeHTTP(c.Writer, c.Request)
+   })
    r.POST("/api/parse", apiHandler(handleParse)) // handleParse: func(ParseInput) (*ParseOutput, error)
    ```
 

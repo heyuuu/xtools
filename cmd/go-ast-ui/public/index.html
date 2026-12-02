@@ -1,25 +1,31 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Go AST UI</title>
-    <link rel="stylesheet" href="/webui/assets/ui.css">
+    <link rel="stylesheet" href="/webui/assets/ui.css" />
     <script type="importmap">
-    {
-      "imports": {
-        "vue": "/webui/vendor/vue.esm-browser.prod.js"
+      {
+        "imports": {
+          "vue": "/webui/vendor/vue.esm-browser.prod.js"
+        }
       }
-    }
     </script>
     <style>
-        html, body { height: 100%; }
+        html, body, #app {
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+        }
         [v-cloak] { display: none; }
 
         .layout {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            grid-template-rows: minmax(0, 1fr);
             gap: 1rem;
+            width: 100%;
             height: 100%;
             padding: 1rem;
             box-sizing: border-box;
@@ -28,21 +34,43 @@
         .panel {
             display: flex;
             flex-direction: column;
-            min-height: 0; /* 允许子元素收缩以触发滚动 */
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        .panel > .card-header {
+            flex: none;
+            height: 3.5rem;
+            padding: 0 1rem;
+            box-sizing: border-box;
+        }
+
+        .panel > .card-header .card-title {
+            white-space: nowrap;
         }
 
         .panel-body {
             flex: 1;
+            min-width: 0;
             min-height: 0;
             display: flex;
         }
 
         .code-input {
             flex: 1;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 0;
+            box-sizing: border-box;
+            padding: 0.75rem 1rem;
+            overflow: auto;
             resize: none;
             border: none;
             box-shadow: none;
-            border-radius: 0 0 var(--radius) var(--radius);
+            border-radius: 0;
             font-size: 13px;
             tab-size: 4;
         }
@@ -51,9 +79,12 @@
 
         .output {
             flex: 1;
+            min-width: 0;
+            min-height: 0;
             margin: 0;
             padding: 0.75rem 1rem;
             overflow: auto;
+            box-sizing: border-box;
             font-family: var(--font-mono);
             font-size: 13px;
             line-height: 1.6;
@@ -61,7 +92,19 @@
             tab-size: 4;
         }
 
-        .error-box { margin: 0; }
+        .error-box {
+            flex: none;
+            max-height: 30%;
+            margin: 0;
+            overflow: auto;
+            border-radius: 0;
+            border-inline: none;
+            border-bottom: none;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
 
         .header-right {
             display: flex;

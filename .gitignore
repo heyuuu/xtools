@@ -30,6 +30,7 @@ go.work.sum
 
 # `just build` / `just build-all` 的输出目录
 bin/
+tmp/
 
 # Editor/IDE
 .idea/
